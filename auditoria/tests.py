@@ -66,13 +66,13 @@ class AuditoriaAutomaticaTests(TestCase):
     # --- Datos sensibles (RNF06)
     def test_la_contrasena_nunca_se_guarda(self):
         self.client.post(reverse("administracion:usuario_nuevo"), {
-            "nombres": "Nuevo", "apellidos": "Docente", "correo": "nuevo@prueba.ec", "rol": self.rol_docente.pk,
+            "nombres": "Nuevo", "apellidos": "Docente", "correo": "nuevo@unemi.edu.ec", "rol": self.rol_docente.pk,
             "activo": "on", "contrasena": "OtraClave-2026", "confirmacion": "OtraClave-2026"})
         evento = self.ultimo("epp_m_usuario")
         texto = json.dumps(evento.datos_nuevos)
         self.assertNotIn("password", texto)
         self.assertNotIn("pbkdf2", texto)
-        usuario = Usuario.objects.get(correo="nuevo@prueba.ec")
+        usuario = Usuario.objects.get(correo="nuevo@unemi.edu.ec")
         usuario.set_password("Cambiada-2026")
         usuario.save()
         evento = self.ultimo("epp_m_usuario")

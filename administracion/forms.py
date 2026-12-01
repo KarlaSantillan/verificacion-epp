@@ -6,7 +6,7 @@ from django import forms
 from django.contrib.auth.password_validation import validate_password
 
 from configuracion.models import Epp, Laboratorio, ModeloVision, Parametro, PeriodoAcademico
-from estudiantes.forms import validar_cedula, validar_correo_unemi
+from estudiantes.forms import DOMINIO_INSTITUCIONAL, validar_cedula, validar_correo_unemi
 from estudiantes.models import Estudiante
 from usuarios.models import Rol, Usuario
 
@@ -146,6 +146,9 @@ class UsuarioForm(EstiloEpp, forms.ModelForm):
 
     def clean_correo(self):
         correo = self.cleaned_data["correo"].strip().lower()
+        # Las cuentas de docentes y administradores usan el correo institucional (HU01, RF01).
+        if not correo.endswith(DOMINIO_INSTITUCIONAL):
+            raise forms.ValidationError(f"Use el correo institucional ({DOMINIO_INSTITUCIONAL}).")
         if Usuario.objects.filter(correo__iexact=correo).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("Ya existe un usuario con ese correo.")
         return correo

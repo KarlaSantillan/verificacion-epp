@@ -80,20 +80,26 @@ class AdministracionTests(TestCase):
 
     # --- Usuarios (HU13-CA02)
     def datos_usuario(self, **extra):
-        datos = {"nombres": "Nuevo", "apellidos": "Docente", "correo": "nuevo@prueba.ec", "rol": self.rol_docente.pk, "activo": "on",
+        datos = {"nombres": "Nuevo", "apellidos": "Docente", "correo": "nuevo@unemi.edu.ec", "rol": self.rol_docente.pk, "activo": "on",
                  "contrasena": "OtraClave-2026", "confirmacion": "OtraClave-2026"}
         datos.update(extra)
         return datos
 
     def test_crear_usuario_con_contrasena_cifrada(self):
         self.client.post(reverse("administracion:usuario_nuevo"), self.datos_usuario())
-        usuario = Usuario.objects.get(correo="nuevo@prueba.ec")
+        usuario = Usuario.objects.get(correo="nuevo@unemi.edu.ec")
         self.assertTrue(usuario.check_password("OtraClave-2026"))
         self.assertNotEqual(usuario.password, "OtraClave-2026")
 
     def test_hu13_ca02_correo_repetido_se_rechaza(self):
-        respuesta = self.client.post(reverse("administracion:usuario_nuevo"), self.datos_usuario(correo="DOCENTE@prueba.ec"))
+        Usuario.objects.create_user("repetido@unemi.edu.ec", CLAVE, nombres="Rita", apellidos="Repetida", rol=self.rol_docente)
+        respuesta = self.client.post(reverse("administracion:usuario_nuevo"), self.datos_usuario(correo="REPETIDO@unemi.edu.ec"))
         self.assertContains(respuesta, "Ya existe un usuario con ese correo.")
+
+    def test_correo_no_institucional_se_rechaza(self):
+        respuesta = self.client.post(reverse("administracion:usuario_nuevo"), self.datos_usuario(correo="nuevo@gmail.com"))
+        self.assertContains(respuesta, "Use el correo institucional (@unemi.edu.ec).")
+        self.assertFalse(Usuario.objects.filter(correo="nuevo@gmail.com").exists())
 
     def test_contrasenas_distintas_se_rechazan(self):
         respuesta = self.client.post(reverse("administracion:usuario_nuevo"), self.datos_usuario(confirmacion="otra"))

@@ -99,7 +99,7 @@
         <button id="btnIniciar" type="button" class="btn btn-epp px-3"><i class="bi bi-camera-video me-1"></i>Iniciar cámara</button>
         <button id="btnDetener" type="button" class="btn btn-epp-outline px-3" disabled><i class="bi bi-stop-circle me-1"></i>Detener</button>
       </div>
-      <p class="small text-muted-epp mt-2 mb-0">Acerque el QR a unos 20 cm de la cámara. Funciona con el carné en pantalla o impreso.</p>
+      <p class="small text-muted-epp mt-2 mb-0">Muestre el QR de frente a la cámara, sin reflejos y con el brillo del celular alto. Funciona con el carné en pantalla o impreso.</p>
 
       <!-- HU03: ingreso manual cuando la cámara no lee el QR -->
       <hr class="my-3">
@@ -190,7 +190,7 @@
     csrf: "{{ csrf_token }}",
   };
 </script>
-<script src="{% static 'js/lector_qr.js' %}?v=3"></script>
+<script src="{% static 'js/lector_qr.js' %}?v=5"></script>
 <script src="{% static 'js/deteccion_epp.js' %}?v=6"></script>
 <script src="{% static 'js/guia_posicion.js' %}?v=1"></script>
 <script src="{% static 'js/registro_validacion.js' %}?v=3"></script>
