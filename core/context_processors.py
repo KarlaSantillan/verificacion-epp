@@ -3,23 +3,24 @@ from django.urls import NoReverseMatch, reverse
 # (nombre, icono de Bootstrap Icons, nombre de la URL). None = pantalla aún no construida.
 MENU_OPERACION = [
     ("Inicio", "grid-1x2", "core:inicio"),
-    ("Verificación en vivo", "camera-video", "verificacion:verificar"),  # HU02/HU06 (Leo)    ("Registros", "journal-text", None),  # HU10
-    ("Incidencias", "exclamation-triangle", None),  # HU10 / HU15
-    ("Ayuda", "question-circle", None),
+    ("Verificación en vivo", "camera-video", "verificacion:verificar"),  # HU02/HU06 (Leo)
+    ("Registros", "journal-text", "historial:registros"),  # HU10 (Karla)
+    ("Carnés pendientes", "person-exclamation", "estudiantes:pendientes"),  # HU05 (Karla)
+    ("Incidencias", "exclamation-triangle", "historial:incidencias"),  # HU10 / HU15
+    ("Prácticas", "clipboard-data", "historial:practicas"),  # resumen de prácticas (tutoría)
+    ("Ayuda", "question-circle", "core:ayuda"),
 ]
 
-# Por ahora la administración usa el panel de Django (HU12, HU13, HU17).
 MENU_ADMINISTRACION = [
-    ("Laboratorios", "building", "admin:configuracion_laboratorio_changelist"),
-    ("Catálogo EPP", "shield-check", "admin:configuracion_epp_changelist"),
-    ("Estudiantes y carnés", "person-vcard", "admin:estudiantes_estudiante_changelist"),
-    ("Usuarios y roles", "people", "admin:usuarios_usuario_changelist"),
-    ("Periodos académicos", "calendar3", "admin:configuracion_periodoacademico_changelist"),
-    ("Parámetros generales", "sliders", "admin:configuracion_parametro_changelist"),
-    ("Modelo de visión", "cpu", "admin:configuracion_modelovision_changelist"),
-    ("Auditoría", "clipboard2-pulse", "admin:auditoria_auditoria_changelist"),
+    ("Laboratorios", "building", "administracion:laboratorios"),
+    ("Catálogo EPP", "shield-check", "administracion:catalogo"),
+    ("Estudiantes y carnés", "person-vcard", "administracion:estudiantes"),
+    ("Usuarios y roles", "people", "administracion:usuarios"),
+    ("Periodos académicos", "calendar3", "administracion:periodos"),
+    ("Parámetros generales", "sliders", "administracion:parametros"),
+    ("Modelo de visión", "cpu", "administracion:modelos"),
+    ("Auditoría", "clipboard2-pulse", "administracion:auditoria"),  # HU17
 ]
-
 
 def _items(request, lista):
     resultado = []
@@ -48,9 +49,14 @@ def menu(request):
         return {}
     es_admin = usuario.es_administrador
     iniciales = f"{(usuario.nombres or ' ')[0]}{(usuario.apellidos or ' ')[0]}".strip().upper()
+    operacion = _items(request, MENU_OPERACION)
+    administracion = _items(request, MENU_ADMINISTRACION) if es_admin else []
     return {
-        "menu_operacion": _items(request, MENU_OPERACION),
-        "menu_administracion": _items(request, MENU_ADMINISTRACION) if es_admin else [],
+        "menu_operacion": operacion,
+        "menu_administracion": administracion,
+        # Asistente de voz: solo puede abrir las secciones que el rol ve en su menú (solo navegación, sin modificar datos).
+        "voz_secciones": [{"nombre": i["nombre"], "url": i["url"]} for i in operacion + administracion if i["url"]],
+        "voz_secciones_admin": [nombre for nombre, _, _ in MENU_ADMINISTRACION],
         "es_administrador": es_admin,
         "rol_etiqueta": "Administrador" if es_admin else "Docente/Encargado",
         "usuario_iniciales": iniciales,

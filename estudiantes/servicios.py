@@ -1,7 +1,7 @@
 """Identificación del estudiante mediante el QR del carné (HU02) y registro de carnés nuevos (HU04).
 
 El QR del carné digital de la UNEMI contiene una dirección como:
-    https://sga.unemi.edu.ec/p_valida_carnet/digital?code=2744921411013
+    https://sga.unemi.edu.ec/p_valida_carnet/digital?code=1234567890123
 Del QR solo se extrae el código. Con ese código se consulta la página pública de
 validación del SGA (módulo sga.py) para completar los datos del estudiante.
 """
@@ -142,6 +142,16 @@ def identificar_por_codigo(codigo, usuario):
 
 def identificar_por_qr(texto_qr, usuario):
     return identificar_por_codigo(extraer_codigo(texto_qr), usuario)
+
+
+def ocultar_correo(correo):
+    """Muestra el inicio y el final del usuario del correo: ks••••••c3@unemi.edu.ec (RNF06)."""
+    if not correo or "@" not in correo:
+        return correo
+    usuario, dominio = correo.split("@", 1)
+    if len(usuario) <= 4:
+        return f"{usuario[:1]}{'•' * (len(usuario) - 1)}@{dominio}"
+    return f"{usuario[:2]}{'•' * (len(usuario) - 4)}{usuario[-2:]}@{dominio}"
 
 
 def ocultar_cedula(cedula):

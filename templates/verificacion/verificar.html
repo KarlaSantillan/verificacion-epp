@@ -2,19 +2,117 @@
 {% load static %}
 {% block titulo %}Verificación en vivo{% endblock %}
 
-{% block contenido %}
-<h1 class="fs-3 fw-semibold text-heading mb-1">Verificación en vivo</h1>
-<p class="text-muted-epp">Paso 1: el estudiante muestra el código QR de su carné a la cámara.</p>
+{% block estilos %}
+<style>
+  .video-deteccion { position: relative; background: #0f1b26; border-radius: 12px; overflow: hidden; min-height: 280px; }
+  .video-deteccion video { display: block; width: 100%; height: auto; }
+  .video-deteccion canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .video-deteccion .vacio { position: absolute; inset: 0; display: grid; place-items: center; color: #c9d4de; text-align: center; padding: 1rem; }
+  .estado-epp { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .6rem .75rem; border: 1px solid var(--epp-neutral); border-radius: 10px; }
+  .estado-epp + .estado-epp { margin-top: .5rem; }
+  .estado-epp .marca { font-weight: 600; font-size: .85rem; white-space: nowrap; }
+  .estado-epp.detectado { border-color: rgba(21, 128, 61, .4); background: #f0fdf4; }
+  .estado-epp.detectado .marca { color: var(--epp-ok); }
+  .estado-epp.pendiente .marca { color: var(--epp-muted); }
+  .resultado-final { border-radius: 12px; padding: 1rem; text-align: center; }
+  .resultado-final .titulo { font-size: 1.6rem; font-weight: 700; }
+  .resultado-final.cumple { background: #f0fdf4; color: var(--epp-ok); border: 1px solid rgba(21, 128, 61, .4); }
+  .resultado-final.no-cumple { background: var(--epp-bad-soft); color: var(--epp-bad); border: 1px solid rgba(185, 28, 28, .3); }
+  .progress-bar { background: var(--epp-primary); transition: width .2s linear; }
+  .aviso-ok { background: #f0fdf4; color: var(--epp-ok); border: 1px solid rgba(21, 128, 61, .3); }
+  .paso { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--epp-primary); color: #fff; font-size: .8rem; font-weight: 700; margin-right: .4rem; }
+</style>
+<link rel="stylesheet" href="{% static 'css/guia_posicion.css' %}?v=1">
 
-<div class="row g-3">
+{% endblock %}
+
+{% block contenido %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+  <div>
+    <h1 class="fs-3 fw-semibold text-heading mb-1">Verificación en vivo</h1>
+    <p class="text-muted-epp mb-0">Identifique al estudiante y luego verifique sus EPP frente a la cámara.</p>
+  </div>
+    <div id="datosSesion" class="d-flex flex-wrap gap-2 align-items-end" data-url="{% url 'verificacion:sesion_practica' %}"
+         data-url-resumen="{% url 'verificacion:resumen_practica' %}" data-url-enviar="{% url 'verificacion:resumen_practica_enviar' %}"
+         data-url-imprimir="{% url 'verificacion:resumen_practica_imprimir' %}">
+    <div style="min-width: 220px">
+      <label for="laboratorio" class="form-label small mb-1">Laboratorio</label>
+      <select id="laboratorio" class="form-select">
+        {% for laboratorio in laboratorios %}<option value="{{ laboratorio.id }}">{{ laboratorio.nombre }}</option>{% empty %}<option value="">Sin laboratorios activos</option>{% endfor %}
+      </select>
+    </div>
+      <div style="min-width: 180px">
+        <label for="materia" class="form-label small mb-1">Materia <span class="fw-normal text-muted-epp">(opcional)</span></label>
+        <input id="materia" class="form-control" maxlength="100" list="sugerenciasMateria" autocomplete="off"
+              value="{{ request.session.sesion_practica.materia|default:'' }}" placeholder="Ej.: Microbiología">
+      </div>
+      <div style="min-width: 200px">
+        <label for="practica" class="form-label small mb-1">Práctica <span class="fw-normal text-muted-epp">(opcional)</span></label>
+        <input id="practica" class="form-control" maxlength="150" list="sugerenciasPractica" autocomplete="off"
+              value="{{ request.session.sesion_practica.practica|default:'' }}" placeholder="Ej.: Tinción de Gram">
+      </div>
+      <button id="btnNuevaPractica" type="button" class="btn btn-epp-outline" title="Vaciar materia y práctica para empezar otra clase">
+        <i class="bi bi-plus-circle me-1"></i>Nueva práctica
+      </button>
+      {# Acceso rápido (tutoría): abre en otra pestaña los registros de hoy del docente, sin detener la verificación. #}
+      <a href="{% url 'historial:registros' %}?desde={% now 'Y-m-d' %}&amp;hasta={% now 'Y-m-d' %}&amp;mios=1" target="_blank" rel="noopener"
+         class="btn btn-epp-outline" title="Ver y corregir los registros de hoy (se abre en otra pestaña)">
+        <i class="bi bi-journal-check me-1"></i>Mis registros de hoy
+      </a>
+      <span id="estadoSesion" class="small text-muted-epp pb-2" aria-live="polite"></span>
+      <datalist id="sugerenciasMateria"></datalist>
+      <datalist id="sugerenciasPractica"></datalist>
+    </div>
+</div>
+
+<!-- Resumen de la clase que termina (se abre con «Nueva práctica») -->
+<div class="modal fade" id="modalResumen" tabindex="-1" aria-labelledby="tituloResumen" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5 fw-semibold" id="tituloResumen"><i class="bi bi-clipboard-data me-1"></i>¿Terminar esta práctica?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body" id="cuerpoResumen"></div>
+      <div class="modal-footer flex-wrap gap-2">
+        <span id="estadoResumen" class="small me-auto" aria-live="polite"></span>
+        <button type="button" id="btnImprimirResumen" class="btn btn-epp-outline"><i class="bi bi-printer me-1"></i>Imprimir</button>
+        <button type="button" id="btnCorreoResumen" class="btn btn-epp-outline"><i class="bi bi-envelope me-1"></i>Enviarme por correo</button>
+        <button type="button" class="btn btn-link text-decoration-none" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" id="btnEmpezarPractica" class="btn btn-epp"><i class="bi bi-check2-circle me-1"></i>Sí, empezar nueva práctica</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if not modelo_activo %}
+<div class="aviso aviso-warn mb-3"><i class="bi bi-exclamation-triangle me-1"></i>No hay un modelo de visión activo. La detección de EPP no estará disponible hasta registrarlo en el panel.</div>
+{% endif %}
+
+<!-- Paso 1: identificación (HU02 / HU03) -->
+<div id="pasoIdentificacion" class="row g-3">
   <div class="col-lg-7">
     <div class="tarjeta p-3">
+      <h2 class="fs-6 fw-semibold mb-3"><span class="paso">1</span>Identificación con el carné</h2>
       <div id="lector" class="rounded-3 overflow-hidden bg-light" style="min-height: 280px"></div>
       <div class="d-flex gap-2 mt-3">
         <button id="btnIniciar" type="button" class="btn btn-epp px-3"><i class="bi bi-camera-video me-1"></i>Iniciar cámara</button>
         <button id="btnDetener" type="button" class="btn btn-epp-outline px-3" disabled><i class="bi bi-stop-circle me-1"></i>Detener</button>
       </div>
-      <p class="small text-muted-epp mt-2 mb-0">Acerque el QR a unos 20 cm de la cámara. Funciona con el carné en pantalla o impreso.</p>
+      <p class="small text-muted-epp mt-2 mb-0">Muestre el QR de frente a la cámara, sin reflejos y con el brillo del celular alto. Funciona con el carné en pantalla o impreso.</p>
+
+      <!-- HU03: ingreso manual cuando la cámara no lee el QR -->
+      <hr class="my-3">
+      <form id="formCodigo" class="row g-2 align-items-end" novalidate>
+        <div class="col-sm-8">
+          <label for="codigoManual" class="form-label small fw-semibold mb-1">¿La cámara no lee el QR? Escriba el código del carné</label>
+          <input id="codigoManual" type="text" class="form-control" inputmode="numeric" autocomplete="off"
+                maxlength="50" placeholder="Ej.: 1234567890123">
+        </div>
+        <div class="col-sm-4 d-grid">
+          <button id="btnCodigo" type="submit" class="btn btn-epp-outline"><i class="bi bi-keyboard me-1"></i>Identificar</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -22,18 +120,81 @@
     <div class="tarjeta p-3 h-100" aria-live="polite">
       <h2 class="fs-5 fw-semibold mb-3">Estudiante</h2>
       <div id="resultado" class="text-muted-epp">Esperando la lectura del código QR…</div>
+      <button id="btnVerificarEpp" type="button" class="btn btn-epp w-100 mt-3" disabled>
+        <i class="bi bi-shield-check me-1"></i>Continuar con la verificación de EPP
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Paso 2: detección de EPP en vivo (HU06) -->
+<div id="pasoDeteccion" class="row g-3 d-none">
+  <div class="col-lg-8">
+    <div class="tarjeta p-3">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="fs-6 fw-semibold mb-0"><span class="paso">2</span>Detección de EPP en vivo</h2>
+        <div class="d-flex align-items-center gap-2">
+          <span id="velocidad" class="small text-muted-epp"></span>
+          <button id="btnCamara" type="button" class="btn btn-epp-outline btn-sm px-3"><i class="bi bi-stop-circle me-1"></i>Detener cámara</button>
+        </div>
+      </div>
+      <div class="video-deteccion">
+        <video id="video" autoplay playsinline muted></video>
+        <div id="guiaSilueta" class="guia-silueta" aria-hidden="true"></div>
+        <canvas id="lienzo"></canvas>
+        <div id="videoVacio" class="vacio">Iniciando la cámara…</div>
+        <div id="guiaIntro" class="guia-intro d-none"></div>
+      </div>
+      <div id="mensajeDeteccion" class="mt-3" aria-live="polite"></div>
+      <div id="guiaMascota" class="guia-card mt-3"></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="tarjeta p-3 h-100">
+      <h2 class="fs-5 fw-semibold mb-1">EPP requeridos</h2>
+      <p id="estudianteDeteccion" class="small text-muted-epp mb-3"></p>
+      <div id="listaEpp"></div>
+
+      <!-- HU07: avance de la estabilización y resultado final -->
+      <div id="progreso" class="mt-3">
+        <div class="d-flex justify-content-between small mb-1">
+          <span id="textoProgreso" class="text-muted-epp">Esperando una detección estable…</span>
+        </div>
+        <div class="progress" style="height: 8px" role="progressbar" aria-label="Estabilización">
+          <div id="barraProgreso" class="progress-bar" style="width: 0%"></div>
+        </div>
+      </div>
+      <div id="resultadoFinal" class="resultado-final mt-3 d-none" aria-live="assertive"></div>
+      <!-- HU08: estado del registro de la validación -->
+      <div id="registroValidacion" class="mt-3" aria-live="polite"></div>
+      <button id="btnReintentar" type="button" class="btn btn-epp w-100 mt-3 d-none"><i class="bi bi-arrow-repeat me-1"></i>Verificar de nuevo</button>
+
+      <button id="btnTerminar" type="button" class="btn btn-epp-outline w-100 mt-3"><i class="bi bi-arrow-left me-1"></i>Siguiente estudiante</button>
     </div>
   </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="{% static 'vendor/html5-qrcode/html5-qrcode.min.js' %}"></script>
+{{ laboratorios|json_script:"datos-laboratorios" }}
+{{ nombres_epp|json_script:"nombres-epp" }}
 <script>
   window.EPP = {
     urlIdentificar: "{% url 'verificacion:identificar' %}",
+    urlDetectar: "{% url 'verificacion:detectar' %}",
+    urlEvaluar: "{% url 'verificacion:evaluar' %}",
+    urlRegistrar: "{% url 'verificacion:registrar' %}",
+    urlCorreo: "{% url 'verificacion:correo_estudiante' %}",
+    urlDetalle: "{% url 'historial:detalle' 0 %}",  // se reemplaza el 0 por el número del registro
     csrf: "{{ csrf_token }}",
   };
 </script>
-<script src="{% static 'js/lector_qr.js' %}"></script>
+<script src="{% static 'js/lector_qr.js' %}?v=5"></script>
+<script src="{% static 'js/deteccion_epp.js' %}?v=6"></script>
+<script src="{% static 'js/guia_posicion.js' %}?v=1"></script>
+<script src="{% static 'js/registro_validacion.js' %}?v=3"></script>
+<script src="{% static 'js/aviso_reincidente.js' %}?v=1"></script>
+<script src="{% static 'js/correo_estudiante.js' %}?v=1"></script>
+<script src="{% static 'js/sesion_practica.js' %}?v=4"></script>
 {% endblock %}
